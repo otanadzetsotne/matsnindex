@@ -1,0 +1,77 @@
+# matsnindex stand. Services: `docker compose up -d`. Jobs: `docker compose run --rm <job> ...`
+# Ports are bound to 127.0.0.1 only.
+
+x-py: &py
+  env_file: .env
+  volumes:
+    - ${DIR_DATA:-./data}:/data
+    - ${DIR_REPORTS:-./reports}:/reports
+    - ./configs:/configs:ro
+
+services:
+  search:
+    build: ./src/search_engine
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false   # learning stand, localhost only
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+    ports: ["127.0.0.1:9200:9200"]
+    volumes: [esdata:/usr/share/elasticsearch/data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      retries: 30
+
+  embedder:
+    <<: *py
+    build: { context: ./src, dockerfile: embedder/Dockerfile, args: { GIT_SHA: "${GIT_SHA:-unknown}" } }
+    ports: ["127.0.0.1:8001:8001"]
+
+  rag:
+    <<: *py
+    build: { context: ./src, dockerfile: rag/Dockerfile, args: { GIT_SHA: "${GIT_SHA:-unknown}" } }
+    ports: ["127.0.0.1:8002:8002"]
+    depends_on: [search, embedder]
+
+  backend:
+    <<: *py
+    build: { context: ./src, dockerfile: backend/Dockerfile, args: { GIT_SHA: "${GIT_SHA:-unknown}" } }
+    ports: ["127.0.0.1:8003:8003"]
+    depends_on: [rag]
+
+  frontend:
+    <<: *py
+    build: { context: ./src, dockerfile: frontend/Dockerfile, args: { GIT_SHA: "${GIT_SHA:-unknown}" } }
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: [backend]
+
+  # ---------- jobs ----------
+  scraper:
+    <<: *py
+    profiles: [jobs]
+    build: { context: ./src, dockerfile: scraper/Dockerfile, args: { GIT_SHA: "${GIT_SHA:-unknown}" } }
+
+  parser:
+    <<: *py
+    profiles: [jobs]
+    build: { context: ./src, dockerfile: parser/Dockerfile, args: { GIT_SHA: "${GIT_SHA:-unknown}" } }
+
+  chunker:
+    <<: *py
+    profiles: [jobs]
+    build: { context: ./src, dockerfile: chunker/Dockerfile, args: { GIT_SHA: "${GIT_SHA:-unknown}" } }
+
+  indexer:
+    <<: *py
+    profiles: [jobs]
+    build: { context: ./src, dockerfile: indexer/Dockerfile, args: { GIT_SHA: "${GIT_SHA:-unknown}" } }
+    depends_on: [search, embedder]
+
+  eval:
+    <<: *py
+    profiles: [jobs]
+    build: { context: ./src, dockerfile: eval/Dockerfile, args: { GIT_SHA: "${GIT_SHA:-unknown}" } }
+    depends_on: [rag]
+
+volumes:
+  esdata:

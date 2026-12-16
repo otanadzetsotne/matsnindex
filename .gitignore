@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# matsnindex: matsne data and derived files stay out of git (ARCHITECTURE.md §3)
+/data/*
+!/data/eval/
+/reports/
+
+AGENTS.md
+CLAUDE.md

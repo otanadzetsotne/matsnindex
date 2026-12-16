@@ -1,0 +1,9 @@
+{
+  "chunker": "recursive_structural",
+  "chunker_version": "0.1.0",
+  "max_tokens": 512,
+  "tokenizer_id": "whitespace",
+  "overlap": 0,
+  "header_template": "{path}\n",
+  "editions": {}
+}

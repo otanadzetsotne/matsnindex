@@ -1,0 +1,1 @@
+{"retrievers": ["knn"], "fusion": {"method": "none"}, "rerank": "none", "rerank_candidates": 50}

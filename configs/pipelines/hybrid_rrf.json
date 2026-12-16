@@ -1,0 +1,1 @@
+{"retrievers": ["bm25", "knn"], "fusion": {"method": "rrf", "rrf_k": 60}, "rerank": "none", "rerank_candidates": 50}
