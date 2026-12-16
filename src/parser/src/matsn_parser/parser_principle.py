@@ -1,9 +1,9 @@
 import hashlib
-from pathlib import Path
 
 from bs4 import BeautifulSoup
 
 from common.dtypes.docs import NODE_KIND_RANK, Document, MetaKey, Node, NodeKind
+from matsn_parser.common import VERSION
 
 HTML_PARSER = 'html5lib'
 
@@ -31,6 +31,10 @@ CLASS_KIND_MAP: dict[str, NodeKind] = {
 }
 
 
+def cache_key(html: str, version: str) -> str:
+    return _hash(html, version)
+
+
 def _hash(*parts: str) -> str:
     h = hashlib.sha256()
     for p in parts:
@@ -40,14 +44,28 @@ def _hash(*parts: str) -> str:
 
 
 class Parser:
-    def __init__(self, version: str):
+    def __init__(self, version: str = VERSION):
         self.version = version
+        self._html: str | None = None
 
-    def parse_html(self, html: str) -> Document:
+    def prepare_html(self, html: str) -> None:
+        self._html = html
+
+    def _require_html(self) -> str:
+        if self._html is None:
+            raise RuntimeError('No HTML: call prepare_html() first')
+        return self._html
+
+    def get_hash(self) -> str:
+        """Cache key of the prepared HTML for this parser version."""
+        return cache_key(self._require_html(), self.version)
+
+    def parse(self) -> Document:
+        html = self._require_html()
         soup = BeautifulSoup(html, HTML_PARSER)
         return Document(
             parser_version=self.version,
-            html_cache=_hash(html, self.version),
+            html_cache=cache_key(html, self.version),
             meta=self.parse_meta(soup),
             nodes=self.parse_nodes(soup),
         )
@@ -93,7 +111,8 @@ class ParserPrinciple(Parser):
             tag.decompose()
 
         # Consecutive paragraphs of the same kind form one node (e.g. an article
-        # number and its title are separate <p>s).
+        # number and its title are separate <p>s). Subpoints are an exception: each
+        # <p> is its own item of a list, so each becomes its own node.
         blocks: list[tuple[NodeKind, list[str]]] = []
         for p in doc.find_all('p'):
             classes = p.get('class') or []
@@ -105,7 +124,7 @@ class ParserPrinciple(Parser):
             text = p.text.replace('\n', ' ').strip()
             if not text:
                 continue
-            if blocks and blocks[-1][0] == kind:
+            if blocks and blocks[-1][0] == kind and kind != 'subpoint':
                 blocks[-1][1].append(text)
             else:
                 blocks.append((kind, [text]))
@@ -113,8 +132,7 @@ class ParserPrinciple(Parser):
         roots: list[Node] = []
         stack: list[Node] = []
         for kind, texts in blocks:
-            sep = '\n' if kind == 'subpoint' else ' '
-            text = sep.join(texts)
+            text = ' '.join(texts)
             node = Node(kind=kind, text=text, cache=_hash(text, self.version))
             rank = NODE_KIND_RANK[kind]
             while stack and NODE_KIND_RANK[stack[-1].kind] >= rank:
@@ -125,9 +143,3 @@ class ParserPrinciple(Parser):
                 roots.append(node)
             stack.append(node)
         return roots
-
-
-class ParserPrincipleLocal(ParserPrinciple):
-    def parse(self, path: str | Path) -> Document:
-        html = Path(path).read_text(encoding='utf-8')
-        return self.parse_html(html)
