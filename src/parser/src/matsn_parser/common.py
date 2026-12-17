@@ -6,7 +6,7 @@ from common.dotenv import doetnv_val
 from common.dtypes.docs import Document
 
 # Bump to invalidate the parse cache: it is part of every cache key.
-VERSION = '0.0.1'
+VERSION = '0.0.3'
 
 
 def get_dir_docs() -> Path:

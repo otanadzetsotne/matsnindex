@@ -2,7 +2,7 @@ import hashlib
 
 from bs4 import BeautifulSoup
 
-from common.dtypes.docs import NODE_KIND_RANK, Document, MetaKey, Node, NodeKind
+from common.dtypes.docs import NODE_KIND_RANK, Document, DocumentMeta, MetaKey, Node, NodeKind
 from matsn_parser.common import VERSION
 
 HTML_PARSER = 'html5lib'
@@ -70,7 +70,7 @@ class Parser:
             nodes=self.parse_nodes(soup),
         )
 
-    def parse_meta(self, soup: BeautifulSoup) -> dict[MetaKey, str]:
+    def parse_meta(self, soup: BeautifulSoup) -> DocumentMeta:
         raise NotImplementedError
 
     def parse_nodes(self, soup: BeautifulSoup) -> list[Node]:
@@ -78,7 +78,7 @@ class Parser:
 
 
 class ParserPrinciple(Parser):
-    def parse_meta(self, soup: BeautifulSoup) -> dict[MetaKey, str]:
+    def parse_meta(self, soup: BeautifulSoup) -> DocumentMeta:
         header = soup.find('div', class_='document-header')
         if header is None:
             raise ValueError('No document-header div found')
@@ -89,7 +89,7 @@ class ParserPrinciple(Parser):
         if not rows:
             raise ValueError('No meta rows found')
 
-        meta: dict[MetaKey, str] = {}
+        meta: DocumentMeta = {}
         for tr in rows:
             tds = tr.find_all('td')
             if len(tds) != 2:
@@ -111,8 +111,7 @@ class ParserPrinciple(Parser):
             tag.decompose()
 
         # Consecutive paragraphs of the same kind form one node (e.g. an article
-        # number and its title are separate <p>s). Subpoints are an exception: each
-        # <p> is its own item of a list, so each becomes its own node.
+        # number and its title are separate <p>s, and so are the subpoints of one list).
         blocks: list[tuple[NodeKind, list[str]]] = []
         for p in doc.find_all('p'):
             classes = p.get('class') or []
@@ -124,7 +123,7 @@ class ParserPrinciple(Parser):
             text = p.text.replace('\n', ' ').strip()
             if not text:
                 continue
-            if blocks and blocks[-1][0] == kind and kind != 'subpoint':
+            if blocks and blocks[-1][0] == kind:
                 blocks[-1][1].append(text)
             else:
                 blocks.append((kind, [text]))
@@ -132,7 +131,7 @@ class ParserPrinciple(Parser):
         roots: list[Node] = []
         stack: list[Node] = []
         for kind, texts in blocks:
-            text = ' '.join(texts)
+            text = '\n'.join(texts)
             node = Node(kind=kind, text=text, cache=_hash(text, self.version))
             rank = NODE_KIND_RANK[kind]
             while stack and NODE_KIND_RANK[stack[-1].kind] >= rank:

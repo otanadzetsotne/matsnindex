@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any, Literal, get_args
 
@@ -22,6 +23,8 @@ MetaKey = Literal[
     'issuer',
     'document_type',
 ]
+
+DocumentMeta = dict[MetaKey, str]
 
 # Hierarchy depth of each kind: the order of NodeKind, top level first.
 NODE_KIND_RANK: dict[NodeKind, int] = {kind: i for i, kind in enumerate(get_args(NodeKind))}
@@ -49,6 +52,16 @@ class Node:
         child.parent = self
         self.children.append(child)
 
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Node:
+        """Inverse of to_dict; parent links are restored."""
+        if data['kind'] not in NODE_KIND_RANK:
+            raise ValueError(f'Unknown node kind: {data["kind"]!r}')
+        node = cls(kind=data['kind'], text=data['text'], cache=data['cache'])
+        for child in data['children']:
+            node.add_child(cls.from_dict(child))
+        return node
+
     def to_dict(self) -> dict[str, Any]:
         return {
             'kind': self.kind,
@@ -67,8 +80,31 @@ class Node:
 class Document:
     parser_version: str
     html_cache: str  # raw html + parser version
-    meta: dict[MetaKey, str] = field(default_factory=dict)
+    meta: DocumentMeta = field(default_factory=dict)
     nodes: list[Node] = field(default_factory=list)  # top-level nodes
+
+    def __iter__(self) -> Iterator[Node]:
+        """Yield every node in document order: each parent before its children (pre-order)."""
+        stack = list(reversed(self.nodes))
+        while stack:
+            node = stack.pop()
+            yield node
+            stack.extend(reversed(node.children))
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Document:
+        """Inverse of to_dict."""
+        return cls(
+            parser_version=data['parser_version'],
+            html_cache=data['html_cache'],
+            meta=dict(data['meta']),
+            nodes=[Node.from_dict(n) for n in data['nodes']],
+        )
+
+    @classmethod
+    def from_json(cls, text: str) -> Document:
+        """Inverse of to_json; takes the JSON text, not a file path."""
+        return cls.from_dict(json.loads(text))
 
     def to_dict(self) -> dict[str, Any]:
         return {

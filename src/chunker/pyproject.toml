@@ -1,0 +1,17 @@
+[project]
+name = "matsn-chunker"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "python-dotenv",
+]
+
+[project.scripts]
+matsn-chunker = "matsn_chunker.entrypoint:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
